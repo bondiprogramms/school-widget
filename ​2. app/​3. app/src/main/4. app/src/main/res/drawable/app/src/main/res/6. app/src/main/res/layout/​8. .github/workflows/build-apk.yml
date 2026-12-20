@@ -1,0 +1,184 @@
+```kotlin
+package com.example.schoolwidget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import java.util.Calendar
+
+data class Lesson(
+    val num: Int,
+    val name: String,
+    val room: String,
+    val start: String,
+    val end: String
+)
+
+object ScheduleData {
+    val byDay: Map<Int, List<Lesson>> = mapOf(
+        Calendar.MONDAY to listOf(
+            Lesson(1, "Разговоры о важном", "32", "08:30", "09:15"),
+            Lesson(2, "Информатика", "23", "09:30", "10:15"),
+            Lesson(3, "Алгебра", "30", "10:30", "11:15"),
+            Lesson(4, "Труд", "23", "11:30", "12:15"),
+            Lesson(5, "Геометрия", "30", "12:35", "13:20"),
+            Lesson(6, "История", "32", "13:40", "14:25"),
+            Lesson(7, "Литература", "26", "14:40", "15:25")
+        ),
+        Calendar.TUESDAY to listOf(
+            Lesson(1, "Литература", "26", "08:30", "09:15"),
+            Lesson(2, "Английский", "19", "09:30", "10:15"),
+            Lesson(3, "Английский", "19", "10:30", "11:15"),
+            Lesson(4, "Алгебра", "30", "11:30", "12:15"),
+            Lesson(5, "Русский язык", "26", "12:35", "13:20"),
+            Lesson(6, "Химия", "38", "13:40", "14:25"),
+            Lesson(7, "Физ-ра", "5", "14:40", "15:25")
+        ),
+        Calendar.WEDNESDAY to listOf(
+            Lesson(1, "Физика", "40", "08:30", "09:15"),
+            Lesson(2, "География", "", "09:30", "10:15"),
+            Lesson(3, "ОБЗР", "3", "10:30", "11:15"),
+            Lesson(4, "Физика", "40", "11:30", "12:15"),
+            Lesson(5, "История", "32", "12:35", "13:20"),
+            Lesson(6, "Биология", "38", "13:40", "14:25"),
+            Lesson(7, "Геометрия", "30", "14:40", "15:25")
+        ),
+        Calendar.THURSDAY to listOf(
+            Lesson(1, "Химия", "38", "08:30", "09:15"),
+            Lesson(2, "Английский", "19", "09:30", "10:15"),
+            Lesson(3, "Музыка", "40", "10:30", "11:15"),
+            Lesson(4, "Практ. рус.", "26", "11:30", "12:15"),
+            Lesson(5, "Алгебра", "30", "12:35", "13:20"),
+            Lesson(6, "Русский язык", "26", "13:40", "14:25"),
+            Lesson(7, "Физ-ра", "5", "14:40", "15:25")
+        ),
+        Calendar.FRIDAY to listOf(
+            Lesson(1, "География", "", "08:30", "09:15"),
+            Lesson(2, "Биология", "38", "09:30", "10:15"),
+            Lesson(3, "Русский язык", "26", "10:30", "11:15"),
+            Lesson(4, "История", "32", "11:30", "12:15"),
+            Lesson(5, "Вер. и стат.", "30", "12:35", "13:20"),
+            Lesson(6, "Практ. мат.", "30", "13:40", "14:25"),
+            Lesson(7, "Россия — мои горизонты", "83", "14:40", "15:25")
+        )
+    )
+}
+
+class SchoolWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        for (appWidgetId in appWidgetIds) {
+            updateWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId)
+    }
+
+    private fun timeToMinutes(t: String): Int {
+        val parts = t.split(":")
+        return parts[0].toInt() * 60 + parts[1].toInt()
+    }
+
+    private fun updateWidget(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int
+    ) {
+        val views = RemoteViews(context.packageName, R.layout.widget_school)
+
+        val cal = Calendar.getInstance()
+        val day = cal.get(Calendar.DAY_OF_WEEK)
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val lessons = ScheduleData.byDay[day].orEmpty()
+
+        val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
+        val isTall = minHeightDp >= 180
+
+        var statusLabel = "СВОБОДЕН"
+        var titleText = "Выходной"
+        var subText = "Уроков нет"
+        var activeNum = -1
+
+        if (lessons.isNotEmpty()) {
+            var found = false
+            for (l in lessons) {
+                val start = timeToMinutes(l.start)
+                val end = timeToMinutes(l.end)
+                if (nowMin in start until end) {
+                    val left = end - nowMin
+                    statusLabel = "УРОК ${l.num} • $left МИН"
+                    titleText = l.name
+                    subText = if (l.room.isNotEmpty()) "каб. ${l.room} • до ${l.end}" else "до ${l.end}"
+                    activeNum = l.num
+                    found = true
+                    break
+                } else if (nowMin < start) {
+                    val left = start - nowMin
+                    statusLabel = "ДО УРОКА $left МИН"
+                    titleText = l.name
+                    subText = if (l.room.isNotEmpty()) "каб. ${l.room} • в ${l.start}" else "в ${l.start}"
+                    activeNum = l.num
+                    found = true
+                    break
+                }
+            }
+            if (!found) {
+                statusLabel = "ФИНИШ"
+                titleText = "Уроки всё!"
+                subText = "Отдыхай"
+            }
+        }
+
+        views.setTextViewText(R.id.tv_status, statusLabel)
+        views.setTextViewText(R.id.tv_title, titleText)
+        views.setTextViewText(R.id.tv_sub, subText)
+        views.setTextColor(R.id.tv_status, Color.parseColor("#FF2E5B"))
+
+        if (isTall && lessons.isNotEmpty()) {
+            val sb = StringBuilder()
+            for (l in lessons) {
+                val marker = if (l.num == activeNum) "▸ " else ""
+                val room = if (l.room.isNotEmpty()) " (${l.room})" else ""
+                sb.append("$marker${l.num}. ${l.name}$room\n")
+            }
+            views.setTextViewText(R.id.tv_list, sb.toString().trim())
+            views.setViewVisibility(R.id.tv_list, View.VISIBLE)
+        } else {
+            views.setViewVisibility(R.id.tv_list, View.GONE)
+        }
+
+        val intent = Intent(context, SchoolWidgetProvider::class.java).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(appWidgetId))
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            appWidgetId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+        appWidgetManager.updateAppWidget(appWidgetId, views)
+    }
+}
+```
